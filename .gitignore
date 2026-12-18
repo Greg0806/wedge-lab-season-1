@@ -1,0 +1,17 @@
+__pycache__/
+*.exe
+*.ppm
+*.wav
+*.rgba
+*.zip
+*.aux
+*.log
+*.out
+.env*
+.venv/
+.idea/
+.vscode/
+.DS_Store
+cpp/check
+cpp/hall
+cpp/echo_demo
