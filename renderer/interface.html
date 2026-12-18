@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wedge Lab · 镜廊</title>
+<style>
+*{box-sizing:border-box}body{background:#0b111e;color:#ebf1f6;font:15px/1.55 system-ui;margin:0}main{width:min(1080px,94vw);margin:3vh auto}header,nav,footer,label{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}b,output{color:#8ae6ce;font:600 14px monospace;letter-spacing:1px}h1{font-size:28px;margin:6px 0 14px}canvas{width:100%;display:block;border:1px solid #29344d;cursor:grab;touch-action:none;border-radius:10px}button,select{background:#1b293f;border:1px solid #344259;padding:9px 14px;color:inherit;border-radius:7px;font:inherit;cursor:pointer}button:hover{border-color:#8ae6ce}#test{background:#8ae6ce;color:#102134;font-weight:bold}nav{margin:12px 0}section{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:16px 0}input{width:100%;accent-color:#8ae6ce}p,small{color:#a3b4ce}#result{padding:12px 16px;background:#121e30;border-radius:8px;line-height:1.8}a{color:#8ae6ce}@media(max-width:720px){section{grid-template-columns:1fr 1fr}h1{font-size:23px}body{font-size:14px}}
+</style><main>
+<header><div><b>WEDGE LAB　/　39</b><h1>镜廊 · 多次反射渲染</h1></div><button id="test">比较三种算法</button></header>
+<canvas width="800" height="450" id="screen"></canvas>
+<nav><select id="mode"><option value="fast">快速判定</option><option value="scan">展开逐点</option><option value="trace">逐次反射</option><option value="mask">奇偶反射遮罩</option></select><small id="stats"></small><button id="reset">复位</button><button id="save">保存 PNG</button></nav>
+<section id="inputs"></section>
+<div id="result">在画面上拖动取景。点击“比较三种算法”检查当前画面的像素差异和耗时。</div>
+<p>相机位于两块有限平面镜中间。每个像素发射一条光线，经过反射到达圆柱形发光屏。深色区域表示光线穿过了镜面缺口或超出了镜面高度。奇偶遮罩中，绿色代表奇数次反射，金色代表偶数次。</p>
+<small>浏览器 CPU · 800 × 450 · 单样本 · 不含其他遮挡物。每次对比先预热，再轮换顺序测 5 次取中位数，包含着色与写像素，不含浏览器显示耗时。</small>
+</main><script>
+/*CORE*/
+const get=id=>document.getElementById(id),screenEl=get('screen'),ctx=screenEl.getContext('2d'),W=800,H=450,frame=ctx.createImageData(W,H);
+let cfg,drag=null,pending=false;
+function resetAll(){
+ cfg={degrees:15,inner:.32,height:1.8,eye:0,pan:0,pitch:0};
+ get('inputs').replaceChildren();
+ for(const [key,label,min,max,step] of [['degrees','夹角 °',2,60,.5],['inner','内缘 m',0,3,.01],['height','半高 m',.4,4,.05],['eye','相机高度 m',-1.5,1.5,.05]]){
+  const el=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');
+  Object.assign(input,{type:'range',min,max,step,value:cfg[key]});o.value=input.value;
+  input.oninput=()=>{cfg[key]=+input.value;o.value=input.value;queue()};
+  el.append(label,o,input);get('inputs').append(el)
+ }
+ get('mode').value='fast';queue()
+}
+function queue(){
+ get('result').textContent='拖动画面取景，或点击“比较三种算法”重新验证当前参数。';
+ if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;draw()})
+}
+function draw(){
+ const m=get('mode').value,t=performance.now(),r=render(cfg,m==='mask'?'fast':m,W,H,frame.data,m==='mask'),ms=performance.now()-t;
+ ctx.putImageData(frame,0,0);
+ get('stats').textContent='有效像素 '+(r.hits*100/W/H).toFixed(1)+'%　平均反射 '+(r.bounces/(r.hits||1)).toFixed(1)+' 次　'+ms.toFixed(1)+' ms'
+}
+screenEl.onpointerdown=e=>{screenEl.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,cfg.pan,cfg.pitch]};
+screenEl.onpointermove=e=>{if(drag){let scale=1.32/screenEl.clientWidth;cfg.pan=Math.min(.6,Math.max(-.6,drag[2]-(e.clientX-drag[0])*scale));cfg.pitch=Math.min(.25,Math.max(-.25,drag[3]+(e.clientY-drag[1])*scale));queue()}};
+screenEl.onlostpointercapture=()=>drag=null;get('mode').onchange=queue;get('reset').onclick=resetAll;
+get('save').onclick=()=>{let a=document.createElement('a');a.download='wedge.png';a.href=screenEl.toDataURL();a.click()};
+get('test').onclick=async()=>{
+ const c={...cfg},status=get('result'),keys=['trace','scan','fast'],buf=keys.map(()=>new Uint8ClampedArray(W*H*4)),t=[[],[],[]];get('test').disabled=true;
+ try{
+ for(let j=0;j<6;j++){
+  status.textContent='正在比较 '+(j+1)+' / 6';await new Promise(r=>setTimeout(r,25));
+  for(let k=0;k<3;k++){let i=(k+j)%3,start=performance.now();render(c,keys[i],W,H,buf[i]);if(j)t[i].push(performance.now()-start)}
+ }
+ const pixels=buf.map(x=>new Uint32Array(x.buffer));let bad=0;
+ for(let i=0;i<W*H;i++)if(pixels[0][i]!==pixels[1][i]||pixels[0][i]!==pixels[2][i])bad++;
+ const v=t.map(a=>a.sort((x,y)=>x-y)[2].toFixed(1));
+ status.textContent=(JSON.stringify(c)===JSON.stringify(cfg)?'':'参数已改变，以下为上次取样。')+'逐次反射 '+v[0]+' ms　展开逐点 '+v[1]+' ms　快速判定 '+v[2]+' ms　｜　差异像素 '+bad+' / '+W*H
+ }finally{get('test').disabled=false}
+};resetAll()
+</script></html>

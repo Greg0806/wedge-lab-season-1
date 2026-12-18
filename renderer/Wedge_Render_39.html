@@ -1,0 +1,152 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wedge Lab · 镜廊</title>
+<style>
+*{box-sizing:border-box}body{background:#0b111e;color:#ebf1f6;font:15px/1.55 system-ui;margin:0}main{width:min(1080px,94vw);margin:3vh auto}header,nav,footer,label{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}b,output{color:#8ae6ce;font:600 14px monospace;letter-spacing:1px}h1{font-size:28px;margin:6px 0 14px}canvas{width:100%;display:block;border:1px solid #29344d;cursor:grab;touch-action:none;border-radius:10px}button,select{background:#1b293f;border:1px solid #344259;padding:9px 14px;color:inherit;border-radius:7px;font:inherit;cursor:pointer}button:hover{border-color:#8ae6ce}#test{background:#8ae6ce;color:#102134;font-weight:bold}nav{margin:12px 0}section{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:16px 0}input{width:100%;accent-color:#8ae6ce}p,small{color:#a3b4ce}#result{padding:12px 16px;background:#121e30;border-radius:8px;line-height:1.8}a{color:#8ae6ce}@media(max-width:720px){section{grid-template-columns:1fr 1fr}h1{font-size:23px}body{font-size:14px}}
+</style><main>
+<header><div><b>WEDGE LAB　/　39</b><h1>镜廊 · 多次反射渲染</h1></div><button id="test">比较三种算法</button></header>
+<canvas width="800" height="450" id="screen"></canvas>
+<nav><select id="mode"><option value="fast">快速判定</option><option value="scan">展开逐点</option><option value="trace">逐次反射</option><option value="mask">奇偶反射遮罩</option></select><small id="stats"></small><button id="reset">复位</button><button id="save">保存 PNG</button></nav>
+<section id="inputs"></section>
+<div id="result">在画面上拖动取景。点击“比较三种算法”检查当前画面的像素差异和耗时。</div>
+<p>相机位于两块有限平面镜中间。每个像素发射一条光线，经过反射到达圆柱形发光屏。深色区域表示光线穿过了镜面缺口或超出了镜面高度。奇偶遮罩中，绿色代表奇数次反射，金色代表偶数次。</p>
+<small>浏览器 CPU · 800 × 450 · 单样本 · 不含其他遮挡物。每次对比先预热，再轮换顺序测 5 次取中位数，包含着色与写像素，不含浏览器显示耗时。</small>
+</main><script>
+'use strict';
+// Specular transport from (6,0,eye) to an emissive cylinder, radius 8.
+// Direction (-1,v,w). Panel edges are absorbing masks. No other surfaces.
+function makeWedge(degrees=15,inner=.32,height=1.8,eye=0){
+ if(![degrees,inner,height,eye].every(Number.isFinite)||degrees<2||degrees>60||inner<0||inner>=6||height<=0)throw RangeError('invalid geometry');
+ const d=degrees*Math.PI/180,a=d/2,c=Math.cos(a),s=Math.sin(a),R=6,B=8;
+ const limit=Math.ceil(Math.PI/d)+1, sin=[],cos=[];
+ for(let j=0;j<limit;j++){sin.push(Math.sin(a+j*d));cos.push(Math.cos(a+j*d))}
+ function hit(k,angle,z){return {k,u:Math.min(1,Math.max(0,.5+angle/d)),z}}
+ function trace(v,w){
+  if(v===0)return null;
+  let side=v>0?1:-1,x=R,y=0,z=eye,dx=-1,dy=v;
+  for(let k=0;k<=limit;k++){
+   const nx=-s,ny=side*c,den=nx*dx+ny*dy;
+   const t=den>0?-(nx*x+ny*y)/den:Infinity;
+   const r=Number.isFinite(t)?(x+t*dx)*c+(y+t*dy)*side*s:Infinity;
+   if(r>=B||r<0||t<=0){
+    const dot=x*dx+y*dy, l=dx*dx+dy*dy;
+    const end=(Math.sqrt(Math.max(0,dot*dot+l*(B*B-x*x-y*y)))-dot)/l;
+    return hit(k,Math.atan2(y+end*dy,x+end*dx),z+w*end)
+   }
+   z+=w*t;
+   if(r<inner-1e-10||Math.abs(z)>height+1e-10)return null;
+   x+=t*dx;y+=t*dy;dx-=2*den*nx;dy-=2*den*ny;side=-side
+  }
+  throw Error('wedge bound exceeded')
+ }
+ function unfolded(v,w,scan){
+  const q=Math.abs(v);if(q<1e-9)return trace(v,w);
+  const l=1+q*q,b=R*q,end=(R+Math.sqrt(R*R+l*(B*B-R*R)))/l;
+  const angle=Math.atan2(q*end,R-end),k=Math.floor((angle+a)/d);
+  if(Math.abs(angle+a-k*d)<1e-10||Math.abs(angle-a-k*d)<1e-10)return trace(v,w);
+  if(scan){
+   for(let j=0;j<k;j++){
+    const den=sin[j]+q*cos[j],r=b/den,z=eye+w*R*sin[j]/den;
+    if(Math.abs(r-inner)<1e-8||Math.abs(Math.abs(z)-height)<1e-8)return trace(v,w);
+    if(r<inner||Math.abs(z)>height)return null;
+   }
+  }else if(k){
+   // Height is affine in travel time. Outer radius follows from convexity.
+   const last=k-1,z0=eye+w*R*s/(s+q*c),zn=eye+w*R*sin[last]/(sin[last]+q*cos[last]);
+   const dz=Math.max(Math.abs(z0),Math.abs(zn))-height;
+   if(Math.abs(dz)<1e-8)return trace(v,w);
+   if(dz>0)return null;
+   // min r = R*q / max_j(sin(theta_j)+q*cos(theta_j)).
+   if(b*b<=(inner+1e-8)**2*l){
+    let lo=0,hi=last;
+    while(hi-lo>1){
+     const m=(lo+hi)>>1;
+     if(cos[m]>q*sin[m])lo=m;else hi=m
+    }
+    const dr=b/Math.max(sin[lo]+q*cos[lo],sin[hi]+q*cos[hi])-inner;
+    if(Math.abs(dr)<1e-8)return trace(v,w);
+    if(dr<0)return null
+   }
+  }
+  return hit(k,Math.sign(v)*(k%2?-1:1)*(angle-k*d),eye+w*end)
+ }
+ return {trace,fast:(v,w)=>unfolded(v,w,false),scan:(v,w)=>unfolded(v,w,true)}
+}
+if(typeof module!=='undefined')module.exports=makeWedge;
+
+'use strict';
+const wedgeFactory=typeof module!=='undefined'?require('./wedge.js'):makeWedge;
+function shade(hit,mask){
+ if(!hit)return 0x070d18;
+ const {u,z,k}=hit;
+ if(mask)return (k%2?0x179d94:0xe2ab62);
+ const a=u-.47,h=z-.23,r=Math.sqrt(4*a*a+1.6*h*h),glow=Math.max(0,1-r);
+ let R=36+194*glow,G=44+87*glow,B=98+24*glow;
+ if(r<.245 && (h>0||((h+1)*46)%1>.25)){R=255;G=218+100*h;B=140+135*h}
+ const m1=.13*Math.sin(12*u)+.032*Math.cos(43*u)+.022*Math.sin(87*u)-.09;
+ const m2=.145*Math.cos(9*u)+.045*Math.sin(27*u)-.23;
+ if(z<m1){R=97;G=56;B=101}
+ if(z<m2){R=29;G=34;B=72}
+ if(z<-.32){
+  const ripple=Math.sin(175*z+3*Math.sin(50*u)),f=Math.max(0,1-Math.abs(a+.045*ripple)*7)*Math.max(0,1+z);
+  R=27+230*f;G=43+115*f;B=85+62*f+11*ripple;
+ }
+ if(Math.abs(u-.12)<.012&&z<.48&&z>-.34){R=15;G=26;B=48}
+ if(Math.abs(u-.12)<.023&&z>.43&&z<.48){R=255;G=189;B=92}
+ const scale=Math.pow(.976,k);
+ return ((R*scale|0)<<16)|((G*scale|0)<<8)|(B*scale|0)
+}
+function render(cfg,mode,W,H,buf,mask=false){
+ const fn=wedgeFactory(cfg.degrees,cfg.inner,cfg.height,cfg.eye)[mode];
+ let hits=0,bounces=0;
+ for(let j=0,i=0;j<H;j++){
+  const w=(H/2-j-.5)*1.32/W+cfg.pitch;
+  for(let x=0;x<W;x++,i+=4){
+   const p=fn((x+.5-W/2)*1.32/W+cfg.pan,w);
+   if(p){hits++;bounces+=p.k}
+   const rgb=shade(p,mask);
+   buf[i]=rgb>>16;buf[i+1]=(rgb>>8)&255;buf[i+2]=rgb&255;buf[i+3]=255;
+  }
+ }
+ return {hits,bounces}
+}
+if(typeof module!=='undefined')module.exports=render;
+
+const get=id=>document.getElementById(id),screenEl=get('screen'),ctx=screenEl.getContext('2d'),W=800,H=450,frame=ctx.createImageData(W,H);
+let cfg,drag=null,pending=false;
+function resetAll(){
+ cfg={degrees:15,inner:.32,height:1.8,eye:0,pan:0,pitch:0};
+ get('inputs').replaceChildren();
+ for(const [key,label,min,max,step] of [['degrees','夹角 °',2,60,.5],['inner','内缘 m',0,3,.01],['height','半高 m',.4,4,.05],['eye','相机高度 m',-1.5,1.5,.05]]){
+  const el=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');
+  Object.assign(input,{type:'range',min,max,step,value:cfg[key]});o.value=input.value;
+  input.oninput=()=>{cfg[key]=+input.value;o.value=input.value;queue()};
+  el.append(label,o,input);get('inputs').append(el)
+ }
+ get('mode').value='fast';queue()
+}
+function queue(){
+ get('result').textContent='拖动画面取景，或点击“比较三种算法”重新验证当前参数。';
+ if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;draw()})
+}
+function draw(){
+ const m=get('mode').value,t=performance.now(),r=render(cfg,m==='mask'?'fast':m,W,H,frame.data,m==='mask'),ms=performance.now()-t;
+ ctx.putImageData(frame,0,0);
+ get('stats').textContent='有效像素 '+(r.hits*100/W/H).toFixed(1)+'%　平均反射 '+(r.bounces/(r.hits||1)).toFixed(1)+' 次　'+ms.toFixed(1)+' ms'
+}
+screenEl.onpointerdown=e=>{screenEl.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,cfg.pan,cfg.pitch]};
+screenEl.onpointermove=e=>{if(drag){let scale=1.32/screenEl.clientWidth;cfg.pan=Math.min(.6,Math.max(-.6,drag[2]-(e.clientX-drag[0])*scale));cfg.pitch=Math.min(.25,Math.max(-.25,drag[3]+(e.clientY-drag[1])*scale));queue()}};
+screenEl.onlostpointercapture=()=>drag=null;get('mode').onchange=queue;get('reset').onclick=resetAll;
+get('save').onclick=()=>{let a=document.createElement('a');a.download='wedge.png';a.href=screenEl.toDataURL();a.click()};
+get('test').onclick=async()=>{
+ const c={...cfg},status=get('result'),keys=['trace','scan','fast'],buf=keys.map(()=>new Uint8ClampedArray(W*H*4)),t=[[],[],[]];get('test').disabled=true;
+ try{
+ for(let j=0;j<6;j++){
+  status.textContent='正在比较 '+(j+1)+' / 6';await new Promise(r=>setTimeout(r,25));
+  for(let k=0;k<3;k++){let i=(k+j)%3,start=performance.now();render(c,keys[i],W,H,buf[i]);if(j)t[i].push(performance.now()-start)}
+ }
+ const pixels=buf.map(x=>new Uint32Array(x.buffer));let bad=0;
+ for(let i=0;i<W*H;i++)if(pixels[0][i]!==pixels[1][i]||pixels[0][i]!==pixels[2][i])bad++;
+ const v=t.map(a=>a.sort((x,y)=>x-y)[2].toFixed(1));
+ status.textContent=(JSON.stringify(c)===JSON.stringify(cfg)?'':'参数已改变，以下为上次取样。')+'逐次反射 '+v[0]+' ms　展开逐点 '+v[1]+' ms　快速判定 '+v[2]+' ms　｜　差异像素 '+bad+' / '+W*H
+ }finally{get('test').disabled=false}
+};resetAll()
+</script></html>
