@@ -1,0 +1,480 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm,top=23mm,bottom=24mm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,xcolor,hyperref}
+\definecolor{ink}{HTML}{17344D}
+\definecolor{teal}{HTML}{08776D}
+\hypersetup{colorlinks=true,linkcolor=teal,citecolor=teal,urlcolor=teal,pdftitle={Testing Finite Mirror Apertures Along Prescribed Reflection Paths}}
+\pagestyle{myheadings}
+\markright{\small\sffamily\color{teal} GEOMETRIC COMPUTING\quad / \quad RESEARCH DRAFT \quad 38.0}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\newtheorem{theorem}{Theorem}
+\newcommand{\secx}[1]{\section[#1]{\sffamily\color{ink}#1}}
+\newcommand{\subx}[1]{\subsection[#1]{\sffamily\color{teal}#1}}
+\newcommand{\pl}{Pl\"ucker}
+\newcommand{\figcap}[2]{\par{\small\textbf{\color{teal}Figure #1.} #2\par}}
+\raggedbottom
+\begin{document}
+{\color{teal}\rule{\linewidth}{1.4pt}}\par
+{\LARGE\bfseries\sffamily\color{ink}Testing Finite Mirror Apertures Along\\[3pt] Prescribed Reflection Paths\par}
+{\large\sffamily\color{teal}Support queries and amplitude bounds for a two-mirror wedge\par}
+{\small\textbf{Abstract.} A prescribed reflection path must hit every finite mirror aperture. For an ordered unfolded segment in a sector narrower than $\pi$, each repeated polygon edge gives a sinusoidal threshold test. An amplitude bound can certify an edge before any endpoint test. On an RTX 5070 Laptop GPU this ordering reduced median time in 151 of 180 resident groups. For a common inner edge we derive a local three-sample certificate and study the cost of retrying uncertain decisions. At a 4\% retry rate, queue compaction reduced inline time by a factor of 8.48 on one random mixture. Across 18 synthetic sequences, retry feedback saved only 0.16\% over fixed compaction, within timing variability. Measurements cover prepared paths and exclude host resolution.\par}
+\secx{From a single reflection to a sequence}\label{orig1}
+Two points on the same side of a plane have perpendicular feet $A_0,B_0$ and positive heights $h_A,h_B$. The shortest reflected path touches the plane at
+\[
+ X=\frac{h_B A_0+h_A B_0}{h_A+h_B}.
+\]
+In the normal section through the feet, the segments $AB_0$ and $BA_0$ intersect directly above $X$ at height $h_Ah_B/(h_A+h_B)$ when the feet differ. Equating their heights proves the construction, which shares the crossed-ladders identity \cite{ladder}. Reflecting one endpoint across the plane gives the same $X$ by straight-line interpolation.
+
+Unfolding a wedge likewise replaces successive reflections by a segment \cite{wedge}. A finite panel adds a constraint at each crossing. Our question is whether one can decide all these constraints together when a caller needs only a Boolean answer. Beam tracing and image-source methods provide a broader context for path construction and validation \cite{laine,mark}. We assume the order and unfolded endpoints have already been supplied.
+
+\begin{center}\includegraphics[width=.84\linewidth]{sector.pdf}\end{center}
+\figcap{1}{Seven copies of a panel in plan view. Each orange dot is a candidate crossing. The projected radial interval alone cannot determine membership in a polygon.}
+
+\newpage
+
+\secx{Related work and scope of the contribution}
+\subx{From a construction to a validation query}
+The crossed-ladders identity gives the height of the intersection in Section~\ref{orig1} \cite{ladder}. Its projection yields the same contact as reflection, by the interpolation in that section. We use the construction to motivate the validation problem and make no priority claim for the construction. Unfolded ray tracing in wedges has an established optical literature \cite{wedge}. Beam tracing also addresses the broader tasks of constructing candidate paths and testing visibility \cite{laine,mark}.
+
+Our input already includes the unfolded segment and the indexed mirror copies. The output is one Boolean decision on their apertures. In comparison, Teller and Hohmeyer \cite{teller} search for a line meeting a collection of oriented polygons. The difference in inputs prevents a direct complexity comparison. Our reduction uses the shared rotation axis to represent the copies of a local edge by one coefficient triple and a common direction table. All inequalities remain necessary, even when one family can be certified without examining individual copies.
+
+\subx{Finite arcs and periodic samples}
+Extremal queries on ordered convex polygons admit logarithmic search \cite{shamos,eberly}. Our direct candidate rule uses additional structure because the vertices lie on an equally spaced arc. Rounding a phase to the nearest index and checking both ends is an elementary specialization. Likewise, the neighbour argument for the positive denominator is an instance of local optimality under discrete convexity after negation \cite{ui}.
+
+The half-step cosine in Theorem 3 has a precise analogue in trigonometric sampling. For $N=2m>3$ full-period samples with spacing $\Delta=2\pi/N$, the degree-one instance of the Ehlich--Zeller bound as reported by Pfister and Bresler \cite[Eq.~(10)]{pfister} gives
+\[
+ \max_{0\le j<N}|g(j\Delta)|\ \ge\ \|g\|_\infty\cos(\Delta/2).
+\]
+Our query needs a signed maximum on a finite arc. A large negative sample can satisfy the absolute-value bound without violating the edge. The derivative bracket supplies a positive peak on the actual arc. This justifies using the lower bound for rejection only after bracketing, while the upper bound can precede both endpoint tests. We claim no new universal sampling inequality.
+
+\subx{Robustness and execution policy}
+Adaptive precision is established in geometric predicates \cite{shew}. Cao et al.\ \cite{cao} compact difficult predicate work on the GPU in 3D Delaunay triangulation. Our queue gathers indices for a double-precision retry of an aperture test. The comparison concerns how retry layout and feedback affect this particular workload. It does not establish a new compaction primitive or transfer an exactness guarantee to the device filters.
+
+\newpage
+\secx{An edge repeated around a common axis}\label{orig2}
+Choose the intersection line of the two planes as the vertical axis. In the unfolded frame let $A=(x,y,z)$ and $B'=(u,v,w)$. The $j$th half-plane has coordinates $(r c_j,r s_j,Z)$ with $r>0$ and
+\[
+ e_j=(c_j,s_j)=(\cos j\delta,-\sin j\delta),\quad 0\le j<k,\quad 0<(k-1)\delta<\pi.
+\]
+Assume each aperture is a closed convex polygon in local $(r,Z)$ coordinates. Its inequalities are $Pr+QZ\le H$. Copies use a common local radial orientation. Identical apertures can share all indices. Different panels use separate even and odd index sets.
+
+\subx{Ordered crossings}
+For a direction $(c,s)=(\cos\theta,-\sin\theta)$ define
+\[
+ N=yu-xv,\qquad a=yc-xs,\qquad b=us-vc,\qquad D=a+b.
+\]
+Require $N>0$ and $a,b>0$ at both ends of the sector. Each intermediate direction is a positive linear combination of the two ends, with coefficients $\sin(L-\theta)/\sin L$ and $\sin\theta/\sin L$ for $L=(k-1)\delta$. Thus $D>0$ throughout. Solving for the intersection of $A+t(B'-A)$ with the half-plane gives
+\begin{equation}
+ t=\frac aD,\qquad r=\frac ND,\qquad Z=\frac{zb+wa}{D},\qquad
+ \frac{dt}{d\theta}=\frac{N}{D^2}>0.
+\end{equation}
+The last identity follows by differentiating $a/D$. It places the candidates in the required order inside the segment. Grazing endpoints and axis crossings are excluded. Ordering does not verify that the caller supplied every crossing (Appendix A).
+
+\subx{A support query for each edge}
+\begin{theorem}
+Let $J$ be a nonempty set of indices sharing one edge inequality. Put $K_J=\operatorname{conv}\{e_j:j\in J\}$ and $h_K(d)=\max_{p\in K} d\cdot p$. Every crossing in $J$ satisfies that inequality exactly when
+\begin{equation}
+ PN+h_{K_J}((U,V))\le 0,\quad
+ \begin{aligned}
+ U&=Q(wy-zv)-H(y-v),\\
+ V&=Q(zu-xw)-H(u-x).
+ \end{aligned}
+\end{equation}
+\end{theorem}
+\begin{proof}
+Multiply the signed residual $Pr+QZ-H$ by $D>0$. Substitution yields $F_j=PN+Uc_j+Vs_j$. A linear function on a convex hull has the same supremum as on the generating finite set. Taking the largest $F_j$ proves both directions.
+\end{proof}
+The same residual has a line-coordinate interpretation. Write $d=B'-A$, $m_A=A\times B'$, $T_j=(Qc_j,Qs_j,-P)$ and $L_j=(-Hs_j,Hc_j,0)$. Taking the cross product of a point on the edge with $T_j$ gives $L_j$. Expansion gives $m_A\cdot T_j+d\cdot L_j=F_j$. Thus a conventional oriented \pl{} test \cite{teller} supplies a direct baseline. Teller and Hohmeyer ask whether a stabbing line exists. Here the segment is supplied, and repeated rotations permit aggregation.
+
+\newpage
+
+\secx{Locating the largest residual}\label{orig3}
+\subx{Endpoint pruning and bisection}
+For $P\ge0$, consider the original residual along the segment. The radius is the Euclidean norm of the horizontal component, a convex function of $t$. Height is affine. Hence $Pr(t)+QZ(t)-H$ is convex, and the two extreme crossings suffice by (1). This argument applies before multiplying by $D$.
+
+For $P<0$, discard the constant $PN$ and put
+\[
+ g(\theta)=U\cos\theta-V\sin\theta,\qquad
+ g'(\theta)=-U\sin\theta-V\cos\theta.
+\]
+Unless $U=V=0$, consecutive derivative zeros are $\pi$ apart. An interior maximum therefore requires a strictly positive left derivative and a strictly negative right derivative. Otherwise the endpoints suffice. With this bracket, bisect the ordered indices, retaining the positive-to-negative interval. A zero at a sampled midpoint identifies the maximum in exact arithmetic. Once adjacent, test both values. A singleton needs one test.
+
+{\small\textbf{Example.} Take three directions at $0,\pi/4,\pi/2$ and the horizontal segment from $(3,1)$ to $(-1,-3)$ in plan view. Its line is $x-y=2$. The radii are $2,\sqrt{2},2$. Both ends pass the inner boundary $r\ge 1.5$, yet the middle crossing fails. Here $P=-1$, so endpoint pruning alone would give a false acceptance.\par}
+\subx{A direct rule for regular sampling}
+\begin{theorem}
+Let $J=\{j_0+di:0\le i\le n\}$ with positive integer stride $d$, $\beta=j_0\delta$, $\Delta=d\delta$ and $n\Delta<\pi$. For $n>0$ and $(U,V)\ne(0,0)$ define
+\begin{align*}
+ C&=U\cos\beta-V\sin\beta,& S&=-U\sin\beta-V\cos\beta,\\
+ \phi&=\operatorname{atan2}(S,C)\in(-\pi,\pi],&
+ p&=\min(n,\max(0,\lfloor\phi/\Delta+1/2\rfloor)).
+\end{align*}
+At least one maximizer has local index in $\{0,n,p\}$. In the omitted cases local index zero suffices.
+\end{theorem}
+\begin{proof}
+For $0\le t\le n\Delta$, $g(\beta+t)=\sqrt{C^2+S^2}\cos(t-\phi)$. If $\phi$ is interior, all absolute offsets are below $\pi$ and the nearest sample maximizes the cosine. A half-step tie allows either neighbor. Otherwise no translate $\phi+2\ell\pi$ lies in the interior, so an endpoint attains the maximum.
+\end{proof}
+\subx{Cost model}
+Count $m$ distinct edge families across the index sets. For shared or parity grids, constructing the direction and edge tables costs $O(k+m)$ time and space in the unit-cost model. Given indexed samples, exact sign bisection costs $O(m\log k)$ for $k\ge2$. Theorem 2 gives $O(m)$ per query on regular grids with unit-cost exact phase, rounding and lookup. Explicit line tables can take $O(mk)$ space. This specializes classical extreme-point search \cite{shamos} to a sampled arc. These counts exclude unfolding, listing crossings and bit costs. For fixed rational rotations the unreduced denominator can have $\Theta(k)$ bits. Growing $k$ requires decreasing $\delta$ to preserve the sector condition. At fixed angle the admissible lengths are bounded.
+
+\newpage
+
+\secx{Deciding a threshold without locating the peak}\label{orig4}
+The caller needs one bit per path. Even an efficient search can waste work when the threshold lies far from every possible maximum. Let $P<0$, $T=-PN>0$, $R=\sqrt{U^2+V^2}$ and $G=\max_{j\in J}g(j\delta)$. This edge passes exactly when $G\le T$.
+
+\begin{theorem}[Amplitude bounds]
+For any nonempty sample set, $R^2\le T^2$ suffices to accept the edge. On a regular grid with stride $\Delta$ and span below $\pi$, suppose the left and right derivatives are strictly positive and strictly negative, respectively. Then
+\begin{equation}
+ R\cos(\Delta/2)\le G\le R.
+\end{equation}
+In particular, $R^2(1+\cos\Delta)>2T^2$ suffices to reject the path under this bracket.
+\end{theorem}
+\begin{proof}
+Each sample is the inner product of $(U,V)$ with a unit direction, hence at most $R$ by Cauchy--Schwarz. This argument uses no endpoint values. Under the derivative hypothesis the unique interior peak has value $R$. Some grid point lies within $\Delta/2$ of it, giving the lower bound by monotonicity of cosine. Both sides are nonnegative. Squaring and applying the half-angle identity proves the rejection criterion. Strict rejection preserves the closed boundary.
+\end{proof}
+
+\subx{Why the two tests have different positions}
+For $g(\theta)=-\cos\theta$ sampled at $0,\pi/6,\pi/3$, take $T=1/2$. Here $R=1$ and $G=-1/2$. Applying the lower test without a bracket would reject a passing inequality. The upper test is safe even for one sample.
+
+With a bracket, only the band $T<R\le T\sec(\Delta/2)$ remains undecided by the bounds in exact arithmetic. Its relative width is $\Delta^2/8+O(\Delta^4)$ as $\Delta\to0$. This width alone gives no probability of reaching the search. Use $\Delta=\delta$ for a shared panel and $2\delta$ for a parity subsequence.
+
+\subx{Evaluation order}
+\textbf{1.} Form $PN,U,V$ once per edge family. In the early variant, skip this family if $P<0$ and the upper test passes. Continue with all other families.
+
+\textbf{2.} Reject on a violated extreme sample. Otherwise finish this family if $P\ge0$ or at most two samples exist. For remaining families check the derivative bracket as in Section~\ref{orig3}.
+
+\textbf{3.} With a bracket, perform the upper test here if deferred. Optionally apply the lower test. Bisect if undecided. Accept the path only after every family passes. These tests preserve the search bound and require constant additional state per family.
+
+\newpage
+
+\secx{Numerical safeguards and independent checks}\label{orig5}
+\subx{Why the angle needs verification}
+Take $\delta=2\arctan(1/8)$, $k=13$ and $v_* =65^{12}(e_0+e_1)+(0,1)$. The exact gap $v_*\cdot(e_0-e_1)=16/65$ favors index zero. A normalized binary64 angle computation selected index one in the recorded CPU test. The endpoint check rescues this example. Near ties between interior samples can evade that check.
+
+A predictor can propose $p$ and verify $g'$ at its clipped neighbors. Strict signs $+,-$ enclose the unique peak, so checking at most three nearby samples suffices. Failed verification returns to bisection. In a separate GPU comparison the angle variant had lower median wall time in only 4 of 18 groups where the predictor ran. We use bisection whenever a search is needed in the main study.
+
+\subx{Filtered predicates}
+We follow the principle of escalating uncertain signs to more accurate arithmetic \cite{shew}. In the measured configuration, positions are integer nanometers bounded by 16 m per component. Coefficients $P,Q$ are integral and $H$ is converted from centimeters. For $\delta=2\arctan(1/48)$, successive complex directions multiply by $(2303-96i)/2305$. Integer ratios give rounded direction and line-table entries.
+
+Let $M=\max(1,|P|,|Q|,|H|)$ in meter units. Expanding $F$ bounds its absolute term sum by $(2\cdot16^2+4\cdot16^2+4\cdot16)M=1600M$. Dropping $PN$ gives $1088M$ for the derivative. Under binary64 round-to-nearest, without contraction, reassociation, overflow or underflow, each expanded term encounters at most 16 rounding factors including input conversions. With $\epsilon=2^{-53}$ the absolute error is bounded by
+\[
+ 1600[(1+\epsilon)^{16}-1]M < 2.85\cdot10^{-12} M.
+\]
+We trust signs only beyond $2^{-37}\max(1,|P|,|Q|,|\widehat H|)$. This bound is specific to these expressions. An uncertain slope triggers an edge scan. A definite violation rejects the path even if another test is pending. One distinct ambiguous residual can be resolved in the kernel with integer arithmetic. Multiple unresolved tests go to a host integer scan. Equality passes. Worst-case work remains $O(mk)$ predicate checks.
+
+\subx{Checks against exact arithmetic}
+Physical image reconstruction agreed with unfolded coordinates at 14,976 candidate crossings across 432 samples (431 distinct), including continuations beyond first failure. Five panel configurations gave 524,160 matching edge identities and 30,240 matching parity maxima. Separately, integer dot products supplied reference maxima for 20,345 queries with $2\le k\le256$. A rounded guess plus endpoints missed 562 maxima, all among 1,150 deliberate near ties. Adding neighbors or verifying with exact slopes and fallback gave zero observed misses. These counts measure errors in support values. A Boolean decision changes only if the threshold separates the two values.
+
+\newpage
+
+\secx{Squared comparisons and exact replay}\label{orig6}
+\subx{Error budget for the additional tests}
+The filter in Section~\ref{orig5} bounds a linear residual. Squaring requires a separate margin. Under the same domain assumptions,
+\[
+ |U|,|V|\le544M,\qquad |T|\le512M.
+\]
+Each of $U,V,T$ has absolute error below $3\cdot10^{-12}M$ by the term bound in Section~\ref{orig5}. With $|\eta|\le 3\cdot10^{-12}M$, the inequality
+$|(x+\eta)^2-x^2|\le2|x||\eta|+\eta^2$
+bounds the combined contribution of the three input errors by $10^{-8}M^2$. The squared terms sum to less than $10^6 M^2$. Allowing eight further rounding factors per term for squaring, summation, the cosine factor and subtraction contributes less than $10^{-9}M^2$.
+
+Write $\widehat M=\max(1,|P|,|Q|,|\widehat H|)$ and $\tau=2^{-23}\widehat M^2$. Using computed quantities, accept an edge if $T^2-R^2>\tau$. After bracketing, reject if $R^2f-T^2>\tau$, where $f=\cos^2(\Delta/2)$ equals $2304/2305$ for consecutive indices and $(2303/2305)^2$ for stride two. The gap to the error budget covers rounding of the stored scale. Inconclusive comparisons leave the original checks in place.
+
+\subx{Limits of the specialized integer implementation}
+The timed kernels use $k\le64$, $|P|\le52$, $|Q|\le211$ and $|H|\le238.60$ m. With lengths in nanometers, each of $PN,U,V$ has magnitude below $1.2\cdot10^{23}$, using $2(211\cdot16+238.60)16\cdot10^{18}$ for the latter two. A signed 96-bit representation suffices. The largest direction denominator $2305^{63}$ occupies 704 bits. The first two indices use a 128-bit sum. Later indices combine four coefficient digits and thirty direction digits in base $2^{24}$. A new angle or length requires rechecking the table and arithmetic ranges.
+
+\subx{How often was a search necessary?}
+An exploratory integer replay of the 36 baseline groups defined in Section~\ref{orig7} applied both bounds after bracketing. Early exit and edge order were fixed. Of 543,062 bracketed edge tests, the upper bound accepted 512,537 and the lower bound rejected 30,515. Ten required a scan, all in random groups with 64 crossings. Three of those edges passed and seven failed. All 589,824 path decisions agreed with integer orientation tests on the original vertices. This count concerns bracketed edges in that replay. It cannot predict the running time of an early test applied to a larger set of edges.
+
+\newpage
+
+\secx{Baseline experiment and timing protocol}\label{orig7}
+\subx{Four tests of the same Boolean predicate}
+\textbf{\pl.} Precompute oriented edge lines per copy and test explicit line pairings, alternating between the ends of the sequence. Stop at a definite rejection.
+
+\textbf{Factored.} Compute $PN,U,V$ per edge family, test the extreme copies first, then scan remaining indices using $F_j$.
+
+\textbf{Convex.} Apply the endpoint shortcut for $P\ge0$ and scan the remaining interiors.
+
+\textbf{Support.} Replace the remaining scans by derivative bracketing and bisection. The comparison with Convex isolates this change. The comparison with \pl{} also includes changes in layout, traversal and arithmetic reuse.
+
+\subx{Geometry and workloads}
+We used two identical octagons (OO) or an octagon followed by a triangle (OT). In centimeters, the ordered local vertices were
+\begin{align*}
+ O={}&[(80,-40),(160,-120),(900,-120),(1150,-50),\\
+ &\quad(1150,40),(850,110),(200,110),(80,20)],\\
+ T={}&[(65,-110),(1120,-60),(220,150)].
+\end{align*}
+For each $k\in\{8,32,64\}$, we generated 16,384 paths per group with seed $150200+k$. Endpoint angles extended beyond each end of the arc by independent uniform offsets in $[0.005,0.02]$ radians. Base radii ranged from 6 to 8 m and heights from $-0.1$ to $0.1$ m. Random inputs used radii from 0.4 to 13 m and heights from $-2.1$ to $2.1$ m. We rounded Cartesian coordinates to nanometers.
+
+OO included base inputs, both heights set to 2 m, final height set to 2 m, half the paths raised together or shuffled, random inputs, and alternating failures at heights $\pm2$ m. Two further groups restored the first $\lfloor16384/20\rfloor$ base paths in that last batch and used grouped or shuffled order. OT reused base, shuffled half and random inputs. Labels describe input construction. The changed aperture can change acceptance.
+
+\subx{Timing and validation}
+The serial Linux C++ build used g++ with optimization enabled and floating-point contraction disabled (\texttt{-O3 -ffp-contract=off}). The GPU used an NVIDIA GeForce RTX 5070 Laptop GPU, CuPy 14.2.0, CUDA runtime 13020 and \texttt{--fmad=false}. Each group reused the same data in 15 randomized method orders after warm-up.
+
+GPU wall time includes prepared host input transfer, kernel, return of two-byte codes, decoding and resolution. Geometry stays resident. Separate CUDA events measure kernel time in a different execution. Both exclude compilation, unfolding, generation and reference evaluation. Each platform produced 2,160 timed records with zero disagreements against integer references. No timed case needed a rescan or exact fallback. Separate preliminary checks covered 65,536 arithmetic comparisons and 340 targeted path tests.
+
+\newpage
+
+\secx{Separating traversal, convexity and search}\label{orig8}
+For each group, divide the baseline median batch time by the Support median. Table 1 summarizes these ratios across twelve groups per length, equally weighted. A win means the lowest median among all four implementations. Repeated timings characterize one batch per group.
+
+\begin{center}
+{\small\textbf{\color{teal}Table 1.} Wall-time ratios and number of groups won by Support.}\\[5pt]
+\begin{tabular}{@{}lrrrcrr@{}}
+\toprule
+&\multicolumn{3}{c}{Serial CPU}&\multicolumn{3}{c}{Laptop GPU}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+$k$ & \pl & Convex & Wins & \pl & Convex & Wins\\
+\midrule
+8 &0.903&0.746&1/12&1.167&0.995&4/12\\
+32&1.517&0.956&1/12&1.818&1.225&10/12\\
+64&2.133&1.856&9/12&2.863&1.381&12/12\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}\includegraphics[width=.94\linewidth]{ratios.pdf}\end{center}
+\figcap{2}{GPU wall-time ratios at 8, 32 and 64 crossings. Green values above one favor Support. Brown values below one favor the named baseline. Unprefixed rows use OO. An asterisk marks OT inputs named after their OO controls. Ratios are rounded to two decimals.}
+
+\subx{Where the time changes}
+At eight crossings the median GPU ratio against Convex was close to one. At 64 crossings the same comparison favored Support by a factor of 1.381. On random OO paths at 64 crossings, median GPU times were 0.8612 ms for \pl, 0.3473 ms for Convex and 0.2193 ms for Support. The direct-to-Support ratio was 3.93 for the batch and 9.18 for the kernel. Transfers and decoding contribute to the smaller batch ratio. Counting only kernel medians, Support won 8, 9 and 11 groups at successive lengths.
+
+\newpage
+
+\secx{Testing the amplitude before the endpoints}\label{orig9}
+\subx{A controlled change in evaluation order}
+We retained the four original kernels and added four variants. Upper Early applies the first test of Theorem 3 before evaluating endpoints. Upper Late delays it until a derivative bracket has been established. Dual Early and Dual Late follow the corresponding upper test order and add the bracketed lower test. All four keep the same search and ambiguity handling. Comparing Upper Early with Support measures the combined change. Comparing it with Upper Late isolates the placement of the upper test.
+
+We used a new seed $200501+k$, 16,384 paths per group, 15 randomized repetitions and eight methods. For each comparison, we divided the two timing medians within each group and took the median across groups. Each length contributes 12 groups. The last column pools all 36 groups. Values above one favor the denominator.
+\begin{center}
+\small\textbf{\color{teal}Table 2.} GPU time ratios for the eight-method study.\\[5pt]
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+GPU timing & Ratio & 8 & 32 & 64 & All\\
+\midrule
+Kernel & Support / Upper Early & 1.114 & 1.178 & 1.128 & 1.130\\
+Kernel & Upper Late / Upper Early & 1.038 & 1.089 & 1.022 & 1.038\\
+Batch & Support / Upper Early & 1.023 & 1.078 & 1.085 & 1.061\\
+Batch & Upper Late / Upper Early & 1.041 & 1.009 & 1.004 & 1.018\\
+\bottomrule
+\end{tabular}
+\end{center}
+On the RTX 5070 Laptop GPU, Upper Early achieved the lowest kernel median in 20 groups and the lowest batch median in 12. Against Upper Late it had a lower batch median in 21 groups but won at least 12 of 15 paired batch comparisons in only one group. Adding the lower test to Upper Early reduced the kernel median in 9 groups. The aggregate evidence for moving the upper test earlier is stronger for kernel time than for batch time.
+
+The CPU and GPU archives matched on input hashes, reference failure histograms and all recorded non-timing fields per trial. Neither platform recorded an incorrect decision in its 4,320 timed records. Timed batches did not exercise exact fallback. Reused endpoints, one seed per length and a single GPU limit generalization. These results concern validation of prepared paths.
+
+\subx{What changes across devices?}
+On a serial Intel Xeon Platinum 8573C, the median Upper Late to Upper Early batch ratio was 1.155, with an advantage for the early test in 28 of 36 groups. The GPU batch ratio for the same comparison was 1.018. On the GPU, moving the test earlier can save arithmetic without changing how many bytes cross the host boundary.
+
+One example illustrates the difference between summaries. On the 64-crossing random OO batch, Support and Upper Early had median GPU batch times of 0.1992 and 0.1818 ms. Upper Early won only six of fifteen paired batch runs, although it won thirteen kernel pairs. The next experiment keeps endpoints and outputs on the device throughout timing.
+
+\newpage
+
+\secx{Scaling with device-resident data}\label{orig10}
+We kept the eight kernels fixed and measured repeated launches with device-resident input, geometry and output. Each of four sizes was crossed with three reflection counts, five input regimes and three seeds. The two random regimes reused endpoints with different apertures. We tested 4,096, 16,384, 262,144 and 2,097,152 paths with $k\in\{8,32,64\}$. Seeds were 210031, 210067 and 210109. OO used all-pass, first-failure, shuffled half-failure and random inputs. OT used the same random endpoints. Each group had two warm-ups per method followed by 11 randomized rounds. CUDA events enclosed 16, 16, 3 and 1 launches respectively in order of increasing size. Times are per launch. Transfers, decoding and host resolution were excluded.
+
+The 180 groups represented 107,089,920 path evaluations before timing repetitions. Final Boolean outputs agreed across all methods. The independent integer polygon test sampled 256 paths per group (46,080 checks). No final output required host resolution. These checks do not establish correctness for arbitrary inputs.
+
+\begin{center}
+\includegraphics[width=\linewidth]{resident21.pdf}
+\end{center}
+{\small\textbf{\color{teal}Figure 3.} Panel A shows the median of 45 within-group ratios per size. Values above one favor Upper Early. Panel B counts the lowest median among eight methods across 12 groups per cell. OO uses identical octagons and OT uses an octagon and a triangle.\par}
+
+Upper Early beat Support in 151 of 180 groups by median time and achieved the lowest median in 95. The median Support-to-Upper-Early ratio was 1.443. Holding the upper test fixed and changing its position gave a smaller Late-to-Early ratio of 1.155. The largest two sizes gave similar relative gains, although median Upper Early throughput fell from 929 to 843 million paths per second. These timings alone do not identify the limiting hardware resource.
+
+For random endpoints, the fastest method changed from Upper Late to Upper Early to Dual Late at 8, 32 and 64 crossings, respectively. This ordering held for both aperture pairs at every size and seed. Direct line testing won every first-failure group. These retrospective patterns motivate evaluation on held-out mixtures with a decision rule fixed before testing. The experiment used one device, one wedge angle, repeated buffers and different launch counts across sizes. It cannot establish a universal switching threshold.
+
+The per-seed median Support to Upper Early ratios were 1.440, 1.442 and 1.449. Across the 60 size, length and workload combinations, 48 favored Upper Early over Support for all three seeds. Different methods still won different regimes, motivating a test of automatic selection.
+
+\newpage
+
+\secx{Can a batch selector recover its cost?}\label{orig11}
+We froze a rule before the GPU run and evaluated eight mixed workloads with three new seeds, three reflection counts and three batch sizes. We retained the sizes from Section~\ref{orig10} except 16,384 and used seeds 220037, 220063 and 220091. Each group used 11 randomized rounds with the same per-size launch counts. A device probe inspects one path in each of 256 strata at a fixed hashed offset. At least 254 apparent first-panel failures select the direct line test. Otherwise, at least 48 disagreements between the first and last aperture tests select Upper Late at eight crossings or Dual Late at 64. All remaining cases use Upper Early. Each timed adaptive invocation includes the probe and a separate device dispatch kernel with no host readback. Eight fixed kernels were timed independently in the same experiment. Transfers and host resolution were excluded.
+
+The selector matched the lowest fixed median in 176 of 216 groups. It beat the fixed Upper Early baseline in only 41 groups by median time and 38 by a majority of 11 paired rounds. The median adaptive-to-baseline time ratio was 1.062. In 117 groups the selector chose Upper Early itself. In 77 groups the selected standalone kernel beat the baseline, but 40 of those gains disappeared under adaptive execution. This gap includes both probing and possible differences between unified and specialized kernels.
+
+\begin{center}
+\includegraphics[width=\linewidth]{adaptive22.pdf}
+\end{center}
+{\small\textbf{\color{teal}Figure 4.} Panel A separates selection accuracy from realized improvement. Panel B reports baseline time divided by adaptive time. Each cell summarizes three group ratios. OT denotes an octagon and a triangle.\par}
+
+In the near-total rejection regime the rule always chose the direct test. It was fastest among fixed methods in only six of 27 groups, all at eight crossings. Conversely, at 2,097,152 paths and 64 crossings, all twelve groups with a high proportion of broad inputs favored adaptive execution. In those same groups Dual Late was selected throughout. These exploratory subgroups motivate direct comparison with a fixed Dual Late kernel on new inputs. We retain Upper Early as the default for the tested mixture.
+
+The 216 groups contained 170,164,224 path evaluations and 135 distinct input hashes. Final outputs agreed across all nine methods and with 55,296 sampled integer decisions. No final result needed host resolution. The summary counts are observed group frequencies. Reused inputs and repeated launches preclude treating them as independent success probabilities.
+
+\newpage
+
+\secx{A three-sample test for the inner edge}\label{inner}
+The polygon experiments above ask which edge tests can be skipped. We now hold the edge fixed and ask which paths need more precision. For this study the only constraint is a common inner radius $\rho$. Other aperture edges, including the outer boundary, are outside this experiment.
+
+\subx{A local certificate}
+Assume $k\ge2$ and $\delta>0$. Let the endpoint radii be $8.2$ and $7.5$ metres. The first and last crossing lie $0.39\delta$ inside the ends of the angular span. Set
+\[
+ S=(k-0.22)\delta\in(0,\pi),\qquad x_j=(j+0.39)\delta,\quad 0\le j<k.
+\]
+In the normal section the intersection formula of Section~\ref{orig2} gives
+\[
+ r_j=\frac{61.5\sin S}{D(x_j)},\qquad
+ D(x)=8.2\sin x+7.5\sin(S-x).
+\]
+Here $61.5=8.2\cdot7.5$. Write $h=\rho-10^{-10}$ in metres, using the tolerance fixed for this test. If $h\le0$ the path passes. Otherwise it passes exactly when $h\max_j D(x_j)\le61.5\sin S$.
+
+\begin{theorem}
+For the positive denominator and equally spaced samples above, if $D(x_j)$ is at least as large as every existing immediate neighbour, $r_j$ is a global minimum over the sampled crossings.
+\end{theorem}
+\begin{proof}
+On $(0,S)$ both sine terms are positive, so $D''=-D<0$. Equal spacing makes the successive differences strictly decreasing. A nonnegative incoming difference implies nonnegative differences to its left. A nonpositive outgoing difference implies nonpositive differences to its right. At an endpoint only one condition is needed. The numerator is positive and constant, so taking reciprocals gives the claim.
+\end{proof}
+Writing $y=x-S/2$ gives $D=15.7\sin(S/2)\cos y+0.7\cos(S/2)\sin y$. A useful initial index is the nearest integer to
+\[
+ (k-1)/2+\operatorname{atan2}\bigl(0.7\cos(S/2),15.7\sin(S/2)\bigr)/\delta
+\]
+clamped to the index range. A poor guess can still furnish a rejection witness. To certify acceptance with directed intervals, compare the lower endpoint of the proposed maximum with each neighbouring upper endpoint and bound the threshold product from above. If these comparisons remain inconclusive, return an unresolved result. Appendices A and B give a signed counterexample and the interval comparisons.
+
+\newpage
+\secx{Precision, layout and compaction}
+\subx{Why a fast proposal needs a check}
+In experiment R31 the unguarded three-sample kernel was fastest in 12 of 14 timing groups. The median of the groupwise Upper Early to three-sample time ratios was 1.323. These single-precision timings alone say little about classification near the threshold. On a separate, deliberately difficult set of 946 labelled inputs, the unguarded kernel produced 223 false acceptances and 85 false rejections. The other three unguarded methods had identical counts.
+
+The guarded pipeline retries uncertain single-precision results in double precision. It decided 568 labelled cases directly on the device and left 378 for the host. The host interval procedure resolved all 378 consistently with their labels. This challenge set does not estimate an error frequency in typical scenes. The device guard bands are empirical. The interval argument on the previous page does not prove every fast-path decision.
+
+\subx{Where the retries occur}
+Inline retry keeps the second pass in the original thread. Compact collects the retry indices, processes a dense queue and scatters the answers. If retry indicators were independent with probability $p$, the chance that a group of 32 threads contains a retry would be $1-(1-p)^{32}$. Correlation can change this fraction without changing $p$.
+
+\begin{center}\small
+\begin{tabular}{rrrrr}
+\toprule
+Retry & Affected groups & Inline & Compact & Grouped inline\\
+\midrule
+$0\%$ & $0.0\%$ & 12.47 & 22.28 & 12.47\\
+$1\%$ & $27.9\%$ & 137.89 & 28.63 & 23.89\\
+$4\%$ & $73.3\%$ & 394.78 & 46.55 & 35.33\\
+$8\%$ & $93.5\%$ & 403.72 & 60.87 & 55.73\\
+$16\%$ & $99.6\%$ & 420.70 & 97.67 & 84.82\\
+$100\%$ & $100.0\%$ & 447.75 & 510.20 & 495.19\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\color{teal}R32.} Selected mixtures at $k=64$, with 262,144 paths per batch. Times are device medians in microseconds. Affected groups and the first two timings refer to random order. The final column uses the same inputs grouped offline by retry status. Sorting cost is excluded.\par}
+
+At a 4\% retry fraction the random-order inline time was 8.48 times the Compact time. At both extremes the queue added cost. The grouped control illustrates sensitivity to layout, but requires information that would itself cost work to obtain online. These comparisons hold the guarded decision procedure fixed.
+
+\newpage
+\secx{Choosing when to compact}
+\subx{A pilot can predict well and still lose time}
+R33 sampled 128 groups of 32 threads per batch. IID inferred the affected fraction from the sampled retry rate using the independence model. Warp estimated it directly. Each used a fitted cost comparison to choose between inline retry and Compact. Both selected the same branch in all 26 random-order batches and matched the faster fixed median in 24. The sum of the selected standalone medians was 6.181\,ms, compared with 6.491\,ms for fixed Compact. This leaves only $11.94\,\mu$s per batch for selection and any change in execution cost.
+
+The measured sums were 6.413\,ms for IID and 6.569\,ms for Warp. The IID saving of 1.21\% became a loss of 0.13\% when means replaced medians. The difference between the standalone and dispatched times includes gating and execution effects. Only part can be removed by sampling less often.
+
+\subx{Temporal reuse}
+R34 used six synthetic sequences of 24 batches each, with three seeds per sequence. Each batch contained 262,144 paths at $k=64$. The near-boundary mixture fraction stayed at 8\% or 100\%, switched twice in either direction, switched every three batches, or ramped from 78\% to 100\% and back. New inputs were drawn in every batch. Only the distributions were temporally related.
+
+Cut-8 refreshes the pilot every eight batches and on externally supplied scene cuts. It reduced the number of pilot calls from 432 to 78. Using the sum of the 18 sequence medians, it beat Compact in 12 sequences but took 124.212\,ms overall against 123.665\,ms. In the ramp alone it lost 1.979\,ms, more than the 1.432\,ms saved elsewhere. Unconditional reuse for eight batches took 148.691\,ms. A signal that identifies abrupt cuts cannot, by itself, identify drift.
+
+\subx{What the controls measure}
+R33--R35 used a single RTX 5070 Laptop GPU with CuPy 14.2.0 and CUDA runtime 13.2. Timings cover resident execution, including device sampling, dispatch and queue operations. Host certification, transfers and input generation are excluded. The cuts were supplied without a detection cost. The experiments used different seeds, so comparisons between policies below use measurements within a run.
+
+For R33, replay reproduced 22 of 60 input hashes in the local analysis environment. The remaining batches support analysis of recorded timings but lack byte-identical independent replay. R34 logged 11 unresolved paths without individual inputs. R35 retained those inputs for separate checks.
+
+\newpage
+\secx{Feedback from completed batches}
+R35 repeated the six sequence types with seeds 3501--3503. Lag samples at the start and at each cut, then uses the previous batch's retry fraction. Delta also initializes from the first completed batch after each reset. Subsequently, it updates the choice for batch $t$ only if
+\[
+  |p_{t-1}-p_{t-2}|>0.01.
+\]
+Compact supplies the count via its queue length. Inline execution counts retry flags with warp votes. Both pay for feedback collection even when Delta retains the previous choice. The decision uses the fraction rounded to the nearest multiple of $1/4096$. Blind applies Lag without cut signals.
+
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+Policy & Pilot calls & Total (ms) & Saving vs.\ Compact\\
+\midrule
+Compact & 0 & 123.926 & ---\\
+Delta & 51 & 123.726 & $+0.16\%$\\
+Lag & 51 & 124.704 & $-0.63\%$\\
+IID & 432 & 124.267 & $-0.27\%$\\
+Cut-8 & 78 & 123.266 & $+0.53\%$\\
+Cut-8 duplicate & 78 & 124.402 & $-0.38\%$\\
+Blind & 18 & 130.935 & $-5.66\%$\\
+Inline & 0 & 183.831 & $-48.34\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small\textbf{\color{teal}R35.} Each sequence median uses 15 rounds with randomized order across eight entries. The two Cut-8 entries execute identical operations. Totals sum the 18 medians. Positive savings indicate lower time.\par}
+
+Delta and Lag chose identical branches throughout, with 114 and 381 feedback updates respectively. In the 72 ramp batches Delta disagreed with the per-batch pilot 6 times against 24 for Cut-8. It saved 2.05\% over Cut-8 on the ramp, but only 0.005\% over Compact. The pilot is a reference choice, not a timing oracle. The ramp step of two percentage points leaves persistent subthreshold drift untested.
+
+Delta saved 0.200\,ms over Compact overall. The duplicate controls differed by 1.136\,ms. For the primary Delta comparison, we resampled 15 rounds with replacement within each fixed sequence, keeping methods paired. The central 95\% percentile interval from 10,000 draws was $[-2.16\%,1.90\%]$. This describes within-run variability only. We found no reliable overall gain.
+
+All eight entries passed the recorded output comparisons. Of 113,246,208 input paths, ten initially remained undecided. Separate 80-decimal-digit enumeration of all 64 candidates per case agreed with the host certificates on four passes and six failures. This check covers those ten paths only.
+
+\newpage
+\secx{Interpretation and limits}
+\subx{When selection costs more than it saves}
+The polygon workloads in Section~\ref{orig11} combine high endpoints forced above the aperture, broad random paths and the remaining narrow inputs. The forced and broad percentages were $(15,10)\%$ for light, $(90,5)\%$ for mostly bad, $(5,85)\%$ for heavy and block, and $(99.9,0.05)\%$ for near-total rejection. Block kept contiguous groups. Other inputs were shuffled. The three OT variants reused light, heavy and block endpoints. Heavy and block used separate draws, so differences cannot be attributed solely to ordering.
+
+The selector matched the fastest fixed kernel in 52, 61 and 63 of 72 groups at increasing sizes. Net wins against Upper Early were 0, 15 and 26. In the largest near-total rejection groups at 64 crossings, all 256 probes reported first-panel failure for every seed, yet 1,195 to 1,210 full paths passed per group. Upper Late won all three. A rare surviving path can matter even when a probe misses it. The present measurements do not identify the hardware mechanism.
+
+\subx{Recommendation}
+For the polygon workloads, begin with Upper Early. For the guarded inner-edge mixtures, retain fixed Compact and report the retry layout. Compare direct traversal when failures are immediate and frequent. Evaluate Dual Late for large, broad mixtures at 64 crossings. The selector results warrant testing a fixed alternative before adding online sampling. To separate the cost of sampling from that of unified dispatch, a future control should force the same choice inside the dispatch kernel with the probe disabled.
+
+The GPU studies cover one laptop. The polygon study used one wedge angle. The first CPU study omitted the processor model. Varying $k$ changes the angular span. Frequent exact fallback, complete path discovery, other occluders, material response and image synthesis remain unmeasured. No general rendering speedup follows from these validation times.
+
+{\small\textbf{Availability and disclosure.} The R23 and R31--35 archives contain experimental records. The R38 package includes the revised source and a literature comparison. AI assistance was used for drafting, code, analysis and figures. This manuscript is a research draft.\par}
+\newpage
+\begingroup\small
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}
+\bibitem{ladder} R. H{\o}ibakk and D. Lukkassen. \href{https://ems.press/content/serial-article-files/45358}{Crossed ladders and power means}. Elemente der Mathematik 63, 137--140 (2008).
+\bibitem{wedge} O. Cardona-Nu\~nez et al. \href{https://rmf.smf.mx/ojs/index.php/rmf/article/view/3722}{Unfolding ray trace for plates and wedges}. Revista Mexicana de F\'isica 56, 14--20 (2010).
+\bibitem{laine} S. Laine, S. Siltanen, T. Lokki and L. Savioja. \href{https://doi.org/10.1016/j.apacoust.2007.11.011}{Accelerated beam tracing algorithm}. Applied Acoustics 70, 172--181 (2009).
+\bibitem{mark} D. Markovi\'c, F. Antonacci, A. Sarti and S. Tubaro. \href{https://doi.org/10.1109/TVCG.2016.2515612}{3D beam tracing based on visibility lookup for interactive acoustic modeling}. IEEE TVCG 22, 2262--2274 (2016).
+\bibitem{teller} S. J. Teller and M. E. Hohmeyer. \href{https://www2.eecs.berkeley.edu/Pubs/TechRpts/1992/6136.html}{Stabbing oriented convex polygons in randomized $O(n^2)$ time}. UC Berkeley, UCB/CSD-92-669 (1992).
+\bibitem{shamos} M. I. Shamos. \href{https://euro.ecom.cmu.edu/people/faculty/mshamos/1978ShamosThesis.pdf}{Computational Geometry}. PhD thesis, Yale University (1978).
+\bibitem{shew} J. R. Shewchuk. \href{https://www.cs.cmu.edu/~quake/robust.html}{Adaptive precision floating-point arithmetic and fast robust geometric predicates}. Discrete \& Computational Geometry 18, 305--363 (1997).
+\bibitem{eberly} D. Eberly. \href{https://www.geometrictools.com/Documentation/ExtremalPolytopeQueries.pdf}{Extremal queries using BSP trees}. Geometric Tools, Secs.~1--2.
+\bibitem{ui} T. Ui. \href{https://ynu.repo.nii.ac.jp/record/2032/files/Ui2005c.pdf}{A note on discrete convexity and local optimality}. May 2005.
+\bibitem{pfister} L. Pfister and Y. Bresler. \href{https://arxiv.org/abs/1802.09588}{Bounding multivariate trigonometric polynomials with applications to filter bank design}. arXiv:1802.09588 (2018).
+\bibitem{cao} T.-T. Cao, A. Nanjappa, M. Gao and T.-S. Tan. \href{https://www.comp.nus.edu.sg/~tants/gdel3d_files/gDel3D.pdf}{A GPU accelerated algorithm for 3D Delaunay triangulation}. I3D (2014).
+\end{thebibliography}
+\endgroup
+\newpage
+\appendix
+\secx{Boundary cases and proof obligations}
+\subx{Order is weaker than completeness}
+In the horizontal projection set $A=(1,2)$, $B'=(1,-2)$, $k=2$ and $\delta=\pi/4$. For the prescribed rays $0,-\pi/4$, $N=4$ and the endpoint tests of Section~\ref{orig2} are strict. On $x=1$, $y=2-4t$ these crossings occur at $t=1/2,3/4$. Both pass an aperture containing the radial interval $[1,2]$ at height zero. Yet the preceding unfolded ray $+\pi/4$ is crossed at $t=1/4$ and has radius $\sqrt{2}$. A caller that supplies only the last two rays has omitted a possible interaction.
+
+For a wedge tiled by consecutive unfolded sectors, let $\alpha,\beta$ be continuous polar angles at the segment ends, with the first prescribed ray at zero and $L=(k-1)\delta$. The sufficient adjacent-sector conditions
+\[
+ 0<\alpha<\delta,\qquad -L-\delta<\beta<-L
+\]
+exclude extra sector boundaries on either side. Indeed the horizontal polar angle has derivative $-N/r(t)^2<0$ along the segment. The segment avoids the axis because $N>0$. The branch must be unwrapped along the segment. The checks do not test visibility against unrelated objects.
+
+\subx{Which comparisons may be non-strict?}
+Consider $g(\theta)=\cos\theta+\sin\theta$ sampled at $0,\pi/2$, with $T=1$. The derivatives have the required signs, $G=T=1$, and $R^2(1+\cos\Delta)=2T^2$. Replacing strict rejection by a non-strict comparison would discard a valid contact. For the direct rule a phase exactly halfway between two adjacent indices permits either one. A rounded phase just across the midpoint need not represent a tie.
+
+The neighbour test of Section~\ref{inner} cannot be transplanted to arbitrary signed residuals. At $\theta_j=j\pi/6$, $0\le j\le5$, take $g=-\cos(\theta-\pi/6)$ and $T=1/4$. The left endpoint beats its only neighbour since $-\sqrt3/2>-1$. It passes, yet the last sample has value $1/2>T$. Here $g''=-g$ changes sign. Positivity of the denominator in Section~\ref{inner} is essential to the stated concavity proof.
+
+\subx{A derivative check for the crossing formula}
+With $c=\cos\theta$, $s=-\sin\theta$, we have $c'=s$ and $s'=-c$. Thus $a'=ys+xc$, $b'=-uc-vs$, and $a'b-ab'=N(c^2+s^2)=N$. This proves (1). Multiplying by $D$ preserves signs but need not preserve the ordering of residuals, so the convex endpoint argument uses the unscaled function.
+
+\newpage
+\secx{Arithmetic scope and reproducible checks}
+\subx{A host certificate for the common inner edge}
+The host reads represented binary inputs exactly as rationals and uses decimal constants as their mathematical rational values. Let $[A^-,A^+]$ enclose $61.5\sin S$, and let $[D_i^-,D_i^+]$ enclose each sampled denominator. For $h>0$ the following implications use outward bounds on products:
+\begin{align*}
+ \exists i:\quad hD_i^- > A^+ &\ \Longrightarrow\ \text{reject},\\
+ D_j^-\ge\max_{i\in\mathcal N(j)}D_i^+,\quad hD_j^+\le A^-
+ &\ \Longrightarrow\ \text{accept}.
+\end{align*}
+Here $\mathcal N(j)$ contains existing immediate neighbours. The first line supplies a single witness. The second uses Theorem 4. If neither fires, increase precision or leave the result unresolved. Exact ties may remain unresolved with finite precision.
+
+For $0\le u\le1$, reduce $\sin(\pi u)$ to $\sin(\pi\min(u,1-u))$. Machin's identity and successive alternating partial sums for arctangent enclose $\pi$. If the reduced argument lies in $[l,h_1]$, bound $\sin l$ by successive alternating Taylor sums and widen both sides by $h_1-l$. This is valid since $|\cos x|\le1$ and the successive term magnitudes decrease on $[0,\pi/2]$. The host uses rational arithmetic with outward rounding at 24, 53 and 106 significant bits. Its guard for angles below $10^{-35}$ degrees may return unresolved. This construction does not enclose the device sine implementation.
+
+\subx{Limits of the tests}
+The R37 script uses rational directions generated by $2\arctan(1/q)$ for $q=3,8,48$. It checked 24,600 intersection and line identities and 2,700 edge sets, including 1,321 strict maximum brackets. A separate high-precision angle proposal matched exact rational maxima in 2,847 cases. These tests sample a finite domain. They do not establish correctness of arbitrary floating-point implementations.
+
+On the 946 archived labels the host proposal resolved every case. Forcing each endpoint in turn gave 730 matching decisions and 1,162 unresolved results. The labels are reused challenge data. The script also checked 603 sine enclosures against higher-precision numerical values. Neither this numerical comparison nor output agreement substitutes for a directed error proof.
+
+For the fixed integer fallback in Section~\ref{orig6}, put $B=2^{24}$. Each convolution column adds at most twelve signed digit products of magnitude below $B^2$. A carry of magnitude at most $13B$ is preserved by floor division by $B$, and $12B^2+13B<2^{63}$. This bound applies to the column accumulator only. The kernel also limits the number of encoded edge-index pairs to 8191.
+\end{document}
